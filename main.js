@@ -5,18 +5,29 @@ const VIEW_TYPE = "task-aggregator-view";
 // ── Date Parsing ─────────────────────────────────────────────────────────────
 
 const MONTHS = {
-    jan: "01", january: "01",
-    feb: "02", february: "02",
-    mar: "03", march: "03",
-    apr: "04", april: "04",
+    jan: "01",
+    january: "01",
+    feb: "02",
+    february: "02",
+    mar: "03",
+    march: "03",
+    apr: "04",
+    april: "04",
     may: "05",
-    jun: "06", june: "06",
-    jul: "07", july: "07",
-    aug: "08", august: "08",
-    sep: "09", september: "09",
-    oct: "10", october: "10",
-    nov: "11", november: "11",
-    dec: "12", december: "12",
+    jun: "06",
+    june: "06",
+    jul: "07",
+    july: "07",
+    aug: "08",
+    august: "08",
+    sep: "09",
+    september: "09",
+    oct: "10",
+    october: "10",
+    nov: "11",
+    november: "11",
+    dec: "12",
+    december: "12",
 };
 
 const MONTH_PATTERN =
@@ -56,10 +67,7 @@ function extractDate(text, options = {}) {
 
     // Month DD, YYYY  (e.g. March 29, 2026  or  Mar 29 2026)
     match = text.match(
-        new RegExp(
-            `\\b(${MONTH_PATTERN})\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`,
-            "i",
-        ),
+        new RegExp(`\\b(${MONTH_PATTERN})\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`, "i"),
     );
     if (match) {
         const m = MONTHS[match[1].toLowerCase()];
@@ -69,10 +77,7 @@ function extractDate(text, options = {}) {
 
     // DD Month YYYY  (e.g. 29 March 2026  or  29 Mar 2026)
     match = text.match(
-        new RegExp(
-            `\\b(\\d{1,2})\\s+(${MONTH_PATTERN})\\s+(\\d{4})\\b`,
-            "i",
-        ),
+        new RegExp(`\\b(\\d{1,2})\\s+(${MONTH_PATTERN})\\s+(\\d{4})\\b`, "i"),
     );
     if (match) {
         const d = match[1].padStart(2, "0");
@@ -101,11 +106,28 @@ function extractDate(text, options = {}) {
     return "No Date";
 }
 
+// ── Urgency Icons ────────────────────────────────────────────────────────────
+
+function getUrgencyIcon(dateStr) {
+    if (!dateStr || dateStr === "No Date") return "⚪";
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const due = new Date(dateStr + "T00:00:00");
+    const diffDays = Math.floor((due - today) / 86400000);
+
+    if (diffDays < 0) return "🔴"; // overdue
+    if (diffDays === 0) return "🟡"; // due today
+    if (diffDays <= 7) return "🟢"; // due within 7 days
+    return "⚪"; // due later
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
 const DEFAULT_SETTINGS = {
     dateFormat: "month-first", // "month-first" | "day-first"
+    fileScope: "all-files", // "all-files" | "current-file"
 };
-
-// ── Settings Tab ─────────────────────────────────────────────────────────────
 
 class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
     constructor(app, plugin) {
@@ -134,6 +156,22 @@ class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
                         await this.plugin.saveData(this.plugin.settings);
                     }),
             );
+
+        new obsidian.Setting(containerEl)
+            .setName("Task source")
+            .setDesc(
+                "Show tasks from all files or only the currently open file.",
+            )
+            .addDropdown((dropdown) =>
+                dropdown
+                    .addOption("all-files", "All files")
+                    .addOption("current-file", "Current file only")
+                    .setValue(this.plugin.settings.fileScope)
+                    .onChange(async (value) => {
+                        this.plugin.settings.fileScope = value;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }),
+            );
     }
 }
 
@@ -157,15 +195,35 @@ class TaskAggregatorView extends obsidian.ItemView {
         await this.render();
     }
 
-    getMonthFirst() {
+    getSettings() {
         const plugin = this.app.plugins.getPlugin("task-aggregator");
-        const fmt = plugin?.settings?.dateFormat ?? "month-first";
-        return fmt === "month-first";
+        return plugin?.settings ?? DEFAULT_SETTINGS;
+    }
+
+    getMonthFirst() {
+        return this.getSettings().dateFormat === "month-first";
+    }
+
+    getFileScope() {
+        return this.getSettings().fileScope ?? "all-files";
+    }
+
+    async toggleFileScope() {
+        const plugin = this.app.plugins.getPlugin("task-aggregator");
+        if (!plugin) return;
+        const current = plugin.settings.fileScope ?? "all-files";
+        plugin.settings.fileScope =
+            current === "all-files" ? "current-file" : "all-files";
+        await plugin.saveData(plugin.settings);
+        await this.render();
     }
 
     async render() {
         const container = this.contentEl;
         container.empty();
+
+        const fileScope = this.getFileScope();
+        const showFilename = fileScope === "all-files";
 
         // Header
         const header = container.createEl("div");
@@ -176,7 +234,25 @@ class TaskAggregatorView extends obsidian.ItemView {
 
         header.createEl("h2", { text: "Tasks" });
 
-        const btn = header.createEl("button", { text: "Refresh" });
+        const controls = header.createEl("div");
+        controls.style.display = "flex";
+        controls.style.gap = "6px";
+
+        // File scope toggle button
+        const scopeBtn = controls.createEl("button", {
+            text: fileScope === "all-files" ? "All files" : "Current file",
+        });
+        scopeBtn.title =
+            fileScope === "all-files"
+                ? "Showing all files — click to switch to current file"
+                : "Showing current file — click to switch to all files";
+        scopeBtn.onclick = async () => {
+            scopeBtn.setText("...");
+            await this.toggleFileScope();
+        };
+
+        // Refresh button
+        const btn = controls.createEl("button", { text: "Refresh" });
         btn.onclick = async () => {
             btn.setText("...");
             await this.render();
@@ -212,43 +288,119 @@ class TaskAggregatorView extends obsidian.ItemView {
                 item.style.marginTop = "4px";
                 item.style.borderRadius = "6px";
                 item.style.background = "var(--background-secondary)";
+                item.style.display = "flex";
+                item.style.flexDirection = "column";
+                item.style.gap = "2px";
 
-                // Render task text as Markdown (links, bold, italic, etc.)
-                const textEl = item.createEl("span");
+                // Urgency icon
+                const icon = getUrgencyIcon(task.date);
+
+                // Row 2: icon + task text in 2 columns
+                const mainLine = item.createEl("div");
+                mainLine.style.display = "flex";
+                mainLine.style.alignItems = "flex-start";
+                mainLine.style.gap = "6px";
+
+                const iconEl = mainLine.createEl("span", { text: icon });
+                iconEl.style.flexShrink = "0";
+                iconEl.style.lineHeight = "1.4";
+
+                const textWrap = mainLine.createEl("span");
+                textWrap.style.flex = "1";
+                textWrap.classList.add("ta-task-text-wrap");
+
+                // Render task text as Markdown
                 await obsidian.MarkdownRenderer.renderMarkdown(
                     task.text,
-                    textEl,
+                    textWrap,
                     task.file,
                     this,
                 );
 
-                // Append file name as plain text
-                item.createEl("span", {
-                    text: `  \u2014  ${task.file}`,
-                });
+                // Row 1: parent chain (shown above if present)
+                if (task.parentChain && task.parentChain.length > 0) {
+                    const chainLine = item.createEl("div");
+                    chainLine.style.fontSize = "12px";
+                    chainLine.style.opacity = "0.6";
+                    chainLine.style.paddingLeft = "24px";
+                    chainLine.style.fontStyle = "italic";
+                    chainLine.setText(task.parentChain.join(" > "));
+                    item.insertBefore(chainLine, mainLine);
+                }
+
+                // Row 3: filename suffix (only in all-files mode)
+                if (showFilename) {
+                    const meta = item.createEl("div");
+                    meta.style.fontSize = "11px";
+                    meta.style.opacity = "0.5";
+                    meta.style.paddingLeft = "24px";
+                    meta.setText(task.file);
+                }
             }
         }
     }
 
     async getAllTasks() {
-        const files = this.app.vault.getMarkdownFiles();
-        const tasks = [];
         const monthFirst = this.getMonthFirst();
+        const fileScope = this.getFileScope();
+
+        let files;
+        if (fileScope === "current-file") {
+            const activeFile = this.app.workspace.getActiveFile();
+            if (!activeFile || activeFile.extension !== "md") return [];
+            files = [activeFile];
+        } else {
+            files = this.app.vault.getMarkdownFiles();
+        }
+
+        const tasks = [];
 
         for (const file of files) {
             const content = await this.app.vault.read(file);
             const lines = content.split("\n");
 
+            // parentStack: { indentLevel: "list item text" }
+            // Tracks both tasks and regular list items for parent chain
+            const parentStack = {};
+
             for (const line of lines) {
-                if (/^\s*[-*] \[ \]/.test(line)) {
+                const listMatch = line.match(/^(\s*)[-*] (.*)/);
+                if (!listMatch) continue;
+
+                const indent = listMatch[1].length;
+                const isTask = /^\s*[-*] \[ \]/.test(line);
+
+                // Build parent chain from stack (all ancestors below indent)
+                const parentChain = [];
+                for (let lvl = indent - 1; lvl >= 0; lvl--) {
+                    if (parentStack[lvl] !== undefined) {
+                        parentChain.unshift(parentStack[lvl]);
+                    }
+                }
+
+                let stackText;
+                if (isTask) {
                     const text = line.replace(/^\s*[-*] \[ \] /, "").trim();
                     const date = extractDate(text, { monthFirst });
+                    stackText = text;
 
                     tasks.push({
                         text,
                         file: file.basename,
                         date,
+                        parentChain,
                     });
+                } else {
+                    // Regular list item — use text after "- " or "* "
+                    stackText = listMatch[2].trim();
+                }
+
+                // Update stack and clear children below this level
+                parentStack[indent] = stackText;
+                for (const key of Object.keys(parentStack)) {
+                    if (parseInt(key, 10) > indent) {
+                        delete parentStack[key];
+                    }
                 }
             }
         }

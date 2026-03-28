@@ -44,6 +44,10 @@
     font-size: 14px;
 }
 
+.ta-task-text-wrap > * {
+    margin: 0;
+}
+
 .ta-task-meta {
     font-size: 11px;
     opacity: 0.6;
