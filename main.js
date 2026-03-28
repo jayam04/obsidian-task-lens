@@ -291,6 +291,11 @@ class TaskAggregatorView extends obsidian.ItemView {
                 item.style.display = "flex";
                 item.style.flexDirection = "column";
                 item.style.gap = "2px";
+                item.style.cursor = "pointer";
+                item.onclick = async () => {
+                    const leaf = this.app.workspace.getLeaf();
+                    await leaf.openFile(task.file, { eState: { line: task.line } });
+                };
 
                 // Urgency icon
                 const icon = getUrgencyIcon(task.date);
@@ -334,7 +339,7 @@ class TaskAggregatorView extends obsidian.ItemView {
                     meta.style.fontSize = "11px";
                     meta.style.opacity = "0.5";
                     meta.style.paddingLeft = "24px";
-                    meta.setText(task.file);
+                    meta.setText(task.file.basename);
                 }
             }
         }
@@ -363,7 +368,8 @@ class TaskAggregatorView extends obsidian.ItemView {
             // Tracks both tasks and regular list items for parent chain
             const parentStack = {};
 
-            for (const line of lines) {
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
                 const listMatch = line.match(/^(\s*)[-*] (.*)/);
                 if (!listMatch) continue;
 
@@ -386,7 +392,8 @@ class TaskAggregatorView extends obsidian.ItemView {
 
                     tasks.push({
                         text,
-                        file: file.basename,
+                        file,
+                        line: i,
                         date,
                         parentChain,
                     });
