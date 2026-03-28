@@ -2,6 +2,8 @@ const obsidian = require("obsidian");
 
 const VIEW_TYPE = "task-aggregator-view";
 
+// ── Date Parsing ─────────────────────────────────────────────────────────────
+
 const MONTHS = {
     jan: "01", january: "01",
     feb: "02", february: "02",
@@ -17,9 +19,125 @@ const MONTHS = {
     dec: "12", december: "12",
 };
 
+const MONTH_PATTERN =
+    "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+
 function normalize(y, m, d) {
     return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
 }
+
+function extractDate(text, options = {}) {
+    const monthFirst = options.monthFirst !== false;
+
+    // 📅 YYYY-MM-DD (Obsidian Tasks plugin format)
+    let match = text.match(/📅\s*(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+
+    // Natural language: today, tomorrow, yesterday
+    const nl = text.match(/\b(today|tomorrow|yesterday)\b/i);
+    if (nl) {
+        const now = new Date();
+        const word = nl[1].toLowerCase();
+        if (word === "tomorrow") now.setDate(now.getDate() + 1);
+        else if (word === "yesterday") now.setDate(now.getDate() - 1);
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, "0");
+        const d = String(now.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+    }
+
+    // YYYY-MM-DD
+    match = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+    if (match) return normalize(match[1], match[2], match[3]);
+
+    // YYYY/MM/DD
+    match = text.match(/\b(\d{4})\/(\d{2})\/(\d{2})\b/);
+    if (match) return normalize(match[1], match[2], match[3]);
+
+    // Month DD, YYYY  (e.g. March 29, 2026  or  Mar 29 2026)
+    match = text.match(
+        new RegExp(
+            `\\b(${MONTH_PATTERN})\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`,
+            "i",
+        ),
+    );
+    if (match) {
+        const m = MONTHS[match[1].toLowerCase()];
+        const d = match[2].padStart(2, "0");
+        return normalize(match[3], m, d);
+    }
+
+    // DD Month YYYY  (e.g. 29 March 2026  or  29 Mar 2026)
+    match = text.match(
+        new RegExp(
+            `\\b(\\d{1,2})\\s+(${MONTH_PATTERN})\\s+(\\d{4})\\b`,
+            "i",
+        ),
+    );
+    if (match) {
+        const d = match[1].padStart(2, "0");
+        const m = MONTHS[match[2].toLowerCase()];
+        return normalize(match[3], m, d);
+    }
+
+    // DD.MM.YYYY
+    match = text.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/);
+    if (match) return normalize(match[3], match[2], match[1]);
+
+    // Ambiguous numeric: XX/YY/YYYY or XX-YY-YYYY
+    // If first > 12 → always DD/MM; if second > 12 → always MM/DD
+    // When both ≤ 12, use the monthFirst preference
+    match = text.match(/\b(\d{2})[\/-](\d{2})[\/-](\d{4})\b/);
+    if (match) {
+        const first = parseInt(match[1], 10);
+        const second = parseInt(match[2], 10);
+        const year = match[3];
+        if (first > 12) return normalize(year, match[2], match[1]);
+        if (second > 12) return normalize(year, match[1], match[2]);
+        if (monthFirst) return normalize(year, match[1], match[2]);
+        return normalize(year, match[2], match[1]);
+    }
+
+    return "No Date";
+}
+
+const DEFAULT_SETTINGS = {
+    dateFormat: "month-first", // "month-first" | "day-first"
+};
+
+// ── Settings Tab ─────────────────────────────────────────────────────────────
+
+class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
+    constructor(app, plugin) {
+        super(app, plugin);
+        this.plugin = plugin;
+    }
+
+    display() {
+        const { containerEl } = this;
+        containerEl.empty();
+
+        containerEl.createEl("h2", { text: "Task Aggregator Settings" });
+
+        new obsidian.Setting(containerEl)
+            .setName("Ambiguous date format")
+            .setDesc(
+                "How to interpret dates like 01/02/2026 where both parts are ≤ 12.",
+            )
+            .addDropdown((dropdown) =>
+                dropdown
+                    .addOption("month-first", "Month first (MM/DD)")
+                    .addOption("day-first", "Day first (DD/MM)")
+                    .setValue(this.plugin.settings.dateFormat)
+                    .onChange(async (value) => {
+                        this.plugin.settings.dateFormat = value;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }),
+            );
+    }
+}
+
+// ── View ─────────────────────────────────────────────────────────────────────
 
 class TaskAggregatorView extends obsidian.ItemView {
     constructor(leaf, app) {
@@ -37,6 +155,12 @@ class TaskAggregatorView extends obsidian.ItemView {
 
     async onOpen() {
         await this.render();
+    }
+
+    getMonthFirst() {
+        const plugin = this.app.plugins.getPlugin("task-aggregator");
+        const fmt = plugin?.settings?.dateFormat ?? "month-first";
+        return fmt === "month-first";
     }
 
     async render() {
@@ -84,13 +208,24 @@ class TaskAggregatorView extends obsidian.ItemView {
 
             for (const task of grouped[date]) {
                 const item = section.createEl("div");
-
                 item.style.padding = "6px 8px";
                 item.style.marginTop = "4px";
                 item.style.borderRadius = "6px";
                 item.style.background = "var(--background-secondary)";
 
-                item.setText(task.text + "  —  " + task.file);
+                // Render task text as Markdown (links, bold, italic, etc.)
+                const textEl = item.createEl("span");
+                await obsidian.MarkdownRenderer.renderMarkdown(
+                    task.text,
+                    textEl,
+                    task.file,
+                    this,
+                );
+
+                // Append file name as plain text
+                item.createEl("span", {
+                    text: `  \u2014  ${task.file}`,
+                });
             }
         }
     }
@@ -98,6 +233,7 @@ class TaskAggregatorView extends obsidian.ItemView {
     async getAllTasks() {
         const files = this.app.vault.getMarkdownFiles();
         const tasks = [];
+        const monthFirst = this.getMonthFirst();
 
         for (const file of files) {
             const content = await this.app.vault.read(file);
@@ -106,7 +242,7 @@ class TaskAggregatorView extends obsidian.ItemView {
             for (const line of lines) {
                 if (/^\s*[-*] \[ \]/.test(line)) {
                     const text = line.replace(/^\s*[-*] \[ \] /, "").trim();
-                    const date = this.extractDate(text);
+                    const date = extractDate(text, { monthFirst });
 
                     tasks.push({
                         text,
@@ -118,72 +254,6 @@ class TaskAggregatorView extends obsidian.ItemView {
         }
 
         return tasks;
-    }
-
-    extractDate(text) {
-        // 📅 YYYY-MM-DD (Obsidian Tasks plugin format)
-        let match = text.match(/📅\s*(\d{4}-\d{2}-\d{2})/);
-        if (match) return match[1];
-
-        // Natural language: today, tomorrow, yesterday
-        const nl = text.match(/\b(today|tomorrow|yesterday)\b/i);
-        if (nl) {
-            const now = new Date();
-            const word = nl[1].toLowerCase();
-            if (word === "tomorrow") now.setDate(now.getDate() + 1);
-            else if (word === "yesterday") now.setDate(now.getDate() - 1);
-            const y = now.getFullYear();
-            const m = String(now.getMonth() + 1).padStart(2, "0");
-            const d = String(now.getDate()).padStart(2, "0");
-            return `${y}-${m}-${d}`;
-        }
-
-        // YYYY-MM-DD
-        match = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
-        if (match) return normalize(match[1], match[2], match[3]);
-
-        // YYYY/MM/DD
-        match = text.match(/\b(\d{4})\/(\d{2})\/(\d{2})\b/);
-        if (match) return normalize(match[1], match[2], match[3]);
-
-        // Month DD, YYYY  (e.g. March 29, 2026  or  Mar 29 2026)
-        match = text.match(
-            /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2}),?\s+(\d{4})\b/i,
-        );
-        if (match) {
-            const m = MONTHS[match[1].toLowerCase()];
-            const d = match[2].padStart(2, "0");
-            return normalize(match[3], m, d);
-        }
-
-        // DD Month YYYY  (e.g. 29 March 2026  or  29 Mar 2026)
-        match = text.match(
-            /\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{4})\b/i,
-        );
-        if (match) {
-            const d = match[1].padStart(2, "0");
-            const m = MONTHS[match[2].toLowerCase()];
-            return normalize(match[3], m, d);
-        }
-
-        // DD.MM.YYYY
-        match = text.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/);
-        if (match) return normalize(match[3], match[2], match[1]);
-
-        // Ambiguous numeric: XX/YY/YYYY or XX-YY-YYYY
-        // Heuristic: if first > 12 → DD/MM or DD-MM; if second > 12 → MM/DD or MM-DD
-        match = text.match(/\b(\d{2})[\/-](\d{2})[\/-](\d{4})\b/);
-        if (match) {
-            const first = parseInt(match[1], 10);
-            const second = parseInt(match[2], 10);
-            const year = match[3];
-            if (first > 12) return normalize(year, match[2], match[1]); // DD/MM/YYYY
-            if (second > 12) return normalize(year, match[1], match[2]); // MM/DD/YYYY
-            // Both ≤ 12 — default to MM/DD/YYYY
-            return normalize(year, match[1], match[2]);
-        }
-
-        return "No Date";
     }
 
     groupByDate(tasks) {
@@ -200,8 +270,18 @@ class TaskAggregatorView extends obsidian.ItemView {
     }
 }
 
+// ── Plugin ───────────────────────────────────────────────────────────────────
+
 module.exports = class TaskAggregatorPlugin extends obsidian.Plugin {
     async onload() {
+        this.settings = Object.assign(
+            {},
+            DEFAULT_SETTINGS,
+            await this.loadData(),
+        );
+
+        this.addSettingTab(new TaskAggregatorSettingTab(this.app, this));
+
         this.registerView(
             VIEW_TYPE,
             (leaf) => new TaskAggregatorView(leaf, this.app),
