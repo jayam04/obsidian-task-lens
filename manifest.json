@@ -1,0 +1,10 @@
+{
+    "id": "task-aggregator",
+    "name": "Task Aggregator",
+    "version": "1.0.0",
+    "minAppVersion": "1.5.0",
+    "description": "Aggregates unchecked tasks and groups them by date",
+    "author": "You",
+    "authorUrl": "",
+    "isDesktopOnly": false
+}

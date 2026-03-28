@@ -1,0 +1,55 @@
+.ta-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.ta-refresh-btn {
+    background-color: var(--interactive-accent);
+    color: white;
+    border: none;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.ta-refresh-btn:hover {
+    opacity: 0.85;
+}
+
+.ta-group {
+    margin-bottom: 1.2rem;
+}
+
+.ta-date {
+    border-bottom: 1px solid var(--background-modifier-border);
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+}
+
+.ta-task {
+    padding: 6px 8px;
+    border-radius: 6px;
+    margin-bottom: 4px;
+    background-color: var(--background-secondary);
+    cursor: pointer;
+}
+
+.ta-task:hover {
+    background-color: var(--background-modifier-hover);
+}
+
+.ta-task-text {
+    font-size: 14px;
+}
+
+.ta-task-meta {
+    font-size: 11px;
+    opacity: 0.6;
+}
+
+.ta-empty {
+    opacity: 0.7;
+    font-style: italic;
+}
