@@ -1,6 +1,6 @@
 const obsidian = require("obsidian");
 
-const VIEW_TYPE = "task-aggregator-view";
+const VIEW_TYPE = "task-lens-view";
 
 // ── Date Parsing ─────────────────────────────────────────────────────────────
 
@@ -156,7 +156,7 @@ class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
         const { containerEl } = this;
         containerEl.empty();
 
-        containerEl.createEl("h2", { text: "Task Aggregator Settings" });
+        containerEl.createEl("h2", { text: "Task Lens Settings" });
 
         new obsidian.Setting(containerEl)
             .setName("Ambiguous date format")
@@ -249,7 +249,7 @@ class TaskAggregatorView extends obsidian.ItemView {
     }
 
     getDisplayText() {
-        return "Task Aggregator";
+        return "Task Lens";
     }
 
     async onOpen() {
@@ -257,7 +257,7 @@ class TaskAggregatorView extends obsidian.ItemView {
     }
 
     getSettings() {
-        const plugin = this.app.plugins.getPlugin("task-aggregator");
+        const plugin = this.app.plugins.getPlugin("task-lens");
         return plugin?.settings ?? DEFAULT_SETTINGS;
     }
 
@@ -270,7 +270,7 @@ class TaskAggregatorView extends obsidian.ItemView {
     }
 
     async toggleFileScope() {
-        const plugin = this.app.plugins.getPlugin("task-aggregator");
+        const plugin = this.app.plugins.getPlugin("task-lens");
         if (!plugin) return;
         const current = plugin.settings.fileScope ?? "all-files";
         plugin.settings.fileScope =
@@ -448,7 +448,7 @@ class TaskAggregatorView extends obsidian.ItemView {
         obsidian.setIcon(settingsBtn, "settings");
         settingsBtn.onclick = () => {
             this.app.setting.open();
-            this.app.setting.openTabById("task-aggregator");
+            this.app.setting.openTabById("task-lens");
         };
 
         const tasks = await this.getAllTasks();
@@ -648,7 +648,7 @@ module.exports = class TaskAggregatorPlugin extends obsidian.Plugin {
             (leaf) => new TaskAggregatorView(leaf, this.app),
         );
 
-        this.addRibbonIcon("checkmark", "Toggle Task Aggregator", () => {
+        this.addRibbonIcon("checkmark", "Toggle Task Lens", () => {
             this.activateView();
         });
     }

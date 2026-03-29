@@ -1,4 +1,4 @@
-# ✅ Task Aggregator for Obsidian
+# 🔍 Task Lens for Obsidian
 
 > 📋 A plugin that scans your vault for unchecked tasks, groups them by due date, and lets you jump straight to any task with a single click.
 
@@ -39,14 +39,14 @@
 2. Copy the following files into your vault's plugin folder:
 
 ```
-<YourVault>/.obsidian/plugins/task-aggregator/
+<YourVault>/.obsidian/plugins/task-lens/
 ├── main.js
 ├── manifest.json
 └── styles.css
 ```
 
 3. Open Obsidian → **Settings** → **Community plugins**
-4. Find **Task Aggregator** and toggle it **on**
+4. Find **Task Lens** and toggle it **on**
 
 > 💡 You may need to toggle off Restricted Mode to enable community plugins.
 
@@ -56,7 +56,7 @@
 
 ### Opening the Panel
 
-Click the ✅ **checkmark icon** in the left ribbon to open the Task Aggregator panel in the right sidebar. Click the icon again to **close** the panel (toggle behavior).
+Click the ✅ **checkmark icon** in the left ribbon to open the Task Lens panel in the right sidebar. Click the icon again to **close** the panel (toggle behavior).
 
 ### Viewing Tasks
 

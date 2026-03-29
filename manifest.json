@@ -1,10 +1,10 @@
 {
-    "id": "task-aggregator",
-    "name": "Task Aggregator",
+    "id": "task-lens",
+    "name": "Task Lens 🔍",
     "version": "1.0.0",
     "minAppVersion": "1.5.0",
     "description": "Aggregates unchecked tasks and groups them by date",
-    "author": "You",
-    "authorUrl": "",
+    "author": "Jayam Patel",
+    "authorUrl": "https://github.com/jayam04",
     "isDesktopOnly": false
 }
