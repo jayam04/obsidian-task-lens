@@ -144,6 +144,7 @@ const DEFAULT_SETTINGS = {
     hideObsidianTaskDates: false, // Strip 📅 YYYY-MM-DD from rendered task text
     hideOtherDates: false, // Hide the due-date date if text has multiple dates
     urgencyDisplay: "icons", // "icons" | "dots"
+    autoRefresh: false, // Auto-re-render on file changes
 };
 
 class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
@@ -233,6 +234,20 @@ class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
                         await this.plugin.saveData(this.plugin.settings);
                     }),
             );
+
+        new obsidian.Setting(containerEl)
+            .setName("Auto-refresh")
+            .setDesc(
+                "Automatically re-render the task list when files change.",
+            )
+            .addToggle((toggle) =>
+                toggle
+                    .setValue(this.plugin.settings.autoRefresh)
+                    .onChange(async (value) => {
+                        this.plugin.settings.autoRefresh = value;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }),
+            );
     }
 }
 
@@ -254,6 +269,34 @@ class TaskAggregatorView extends obsidian.ItemView {
 
     async onOpen() {
         await this.render();
+
+        const debouncedRender = obsidian.debounce(
+            () => {
+                if (this.getSettings().autoRefresh) this.render();
+            },
+            500,
+            true,
+        );
+
+        // Watch file modifications and deletions
+        this.registerEvent(
+            this.app.vault.on("modify", debouncedRender),
+        );
+        this.registerEvent(
+            this.app.vault.on("delete", debouncedRender),
+        );
+
+        // Watch active file changes (for current-file scope)
+        this.registerEvent(
+            this.app.workspace.on("file-open", debouncedRender),
+        );
+
+        // Watch file creation — register after layout ready to avoid startup flood
+        this.app.workspace.onLayoutReady(() => {
+            this.registerEvent(
+                this.app.vault.on("create", debouncedRender),
+            );
+        });
     }
 
     getSettings() {
@@ -398,6 +441,7 @@ class TaskAggregatorView extends obsidian.ItemView {
 
     async render() {
         const container = this.contentEl;
+        const scrollTop = container.scrollTop;
         container.empty();
 
         const fileScope = this.getFileScope();
@@ -545,6 +589,11 @@ class TaskAggregatorView extends obsidian.ItemView {
                 }
             }
         }
+
+        // Restore scroll position after DOM is built
+        requestAnimationFrame(() => {
+            container.scrollTop = scrollTop;
+        });
     }
 
     async getAllTasks() {

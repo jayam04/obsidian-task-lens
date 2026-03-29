@@ -28,6 +28,7 @@
 - **🙈 Hide Obsidian Tasks dates** — Optionally strip `📅 YYYY-MM-DD` emoji dates from the rendered task text
 - **🧹 Hide due date from text** — When a task contains multiple dates, optionally hide the one used for due-date grouping while keeping the other dates visible
 - **🎨 Customizable urgency display** — Choose between colored emoji icons (🔴🟡🟢⚪) or clean bullet dots (•) with the task text itself colored by urgency
+- **🔁 Auto-refresh** — Automatically re-render the task list when files change (create, modify, delete) or when switching active file
 
 ---
 
@@ -105,6 +106,7 @@ Click the **gear icon** in the panel header to open the plugin's settings page d
 | **Hide Obsidian Tasks scheduled date** | Toggle (on/off) | Off | Strip `📅 YYYY-MM-DD` emoji dates from the rendered task text in the list |
 | **Hide due date from text** | Toggle (on/off) | Off | When a task contains multiple dates, hide the specific date that was used for due-date grouping while keeping the other dates visible |
 | **Urgency display** | `Icons (🔴🟡🟢)` / `Dots with colored text (•)` | `Icons` | Show colored emoji icons, or use bullet dots with the task text itself colored by urgency |
+| **Auto-refresh** | Toggle (on/off) | Off | Automatically re-render the task list when files change or when switching the active file |
 
 ---
 
