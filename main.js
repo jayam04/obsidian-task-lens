@@ -258,6 +258,21 @@ class TaskAggregatorView extends obsidian.ItemView {
             await this.render();
         };
 
+        // Settings button
+        const settingsBtn = controls.createEl("button");
+        settingsBtn.title = "Open settings";
+        settingsBtn.style.background = "none";
+        settingsBtn.style.border = "none";
+        settingsBtn.style.cursor = "pointer";
+        settingsBtn.style.padding = "4px";
+        settingsBtn.style.display = "flex";
+        settingsBtn.style.alignItems = "center";
+        obsidian.setIcon(settingsBtn, "settings");
+        settingsBtn.onclick = () => {
+            this.app.setting.open();
+            this.app.setting.openTabById("task-aggregator");
+        };
+
         const tasks = await this.getAllTasks();
 
         if (tasks.length === 0) {
