@@ -127,6 +127,8 @@ function getUrgencyIcon(dateStr) {
 const DEFAULT_SETTINGS = {
     dateFormat: "month-first", // "month-first" | "day-first"
     fileScope: "all-files", // "all-files" | "current-file"
+    hideObsidianTaskDates: false, // Strip 📅 YYYY-MM-DD from rendered task text
+    hideOtherDates: false, // Hide the due-date date if text has multiple dates
 };
 
 class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
@@ -169,6 +171,34 @@ class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
                     .setValue(this.plugin.settings.fileScope)
                     .onChange(async (value) => {
                         this.plugin.settings.fileScope = value;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }),
+            );
+
+        new obsidian.Setting(containerEl)
+            .setName("Hide Obsidian Tasks scheduled date")
+            .setDesc(
+                'Strip 📅 YYYY-MM-DD from task text in the list.',
+            )
+            .addToggle((toggle) =>
+                toggle
+                    .setValue(this.plugin.settings.hideObsidianTaskDates)
+                    .onChange(async (value) => {
+                        this.plugin.settings.hideObsidianTaskDates = value;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }),
+            );
+
+        new obsidian.Setting(containerEl)
+            .setName("Hide due date from text")
+            .setDesc(
+                "If a task has multiple dates, hide the one used for due-date grouping.",
+            )
+            .addToggle((toggle) =>
+                toggle
+                    .setValue(this.plugin.settings.hideOtherDates)
+                    .onChange(async (value) => {
+                        this.plugin.settings.hideOtherDates = value;
                         await this.plugin.saveData(this.plugin.settings);
                     }),
             );
@@ -216,6 +246,123 @@ class TaskAggregatorView extends obsidian.ItemView {
             current === "all-files" ? "current-file" : "all-files";
         await plugin.saveData(plugin.settings);
         await this.render();
+    }
+
+    countDates(text) {
+        let count = 0;
+        if (/📅\s*\d{4}-\d{2}-\d{2}/.test(text)) count++;
+        if (/\b(today|tomorrow|yesterday)\b/i.test(text)) count++;
+        if (/\b\d{4}-\d{2}-\d{2}\b/.test(text)) count++;
+        if (/\b\d{4}\/\d{2}\/\d{2}\b/.test(text)) count++;
+        if (
+            new RegExp(
+                `\\b(${MONTH_PATTERN})\\s+\\d{1,2},?\\s+\\d{4}\\b`,
+                "i",
+            ).test(text)
+        )
+            count++;
+        if (
+            new RegExp(
+                `\\b\\d{1,2}\\s+(${MONTH_PATTERN})\\s+\\d{4}\\b`,
+                "i",
+            ).test(text)
+        )
+            count++;
+        if (/\b\d{2}\.\d{2}\.\d{4}\b/.test(text)) count++;
+        if (/\b\d{2}[\/-]\d{2}[\/-]\d{4}\b/.test(text)) count++;
+        return count;
+    }
+
+    displayText(text, dueDate) {
+        const settings = this.getSettings();
+        let result = text;
+
+        // Strip Obsidian Tasks scheduled dates (📅 YYYY-MM-DD)
+        if (settings.hideObsidianTaskDates) {
+            result = result.replace(/📅\s*\d{4}-\d{2}-\d{2}\s*/g, "").trim();
+        }
+
+        // Hide the due date if the text has multiple dates
+        if (settings.hideOtherDates && dueDate && dueDate !== "No Date") {
+            const dateCount = this.countDates(result);
+            if (dateCount >= 2) {
+                const monthFirst = this.getMonthFirst();
+
+                // Find and remove the specific due-date match (same priority as extractDate)
+                const patterns = [
+                    /\b(\d{4})-(\d{2})-(\d{2})\b/,
+                    /\b(\d{4})\/(\d{2})\/(\d{2})\b/,
+                    new RegExp(
+                        `\\b(${MONTH_PATTERN})\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`,
+                        "i",
+                    ),
+                    new RegExp(
+                        `\\b(\\d{1,2})\\s+(${MONTH_PATTERN})\\s+(\\d{4})\\b`,
+                        "i",
+                    ),
+                    /\b(\d{2})\.(\d{2})\.(\d{4})\b/,
+                    /\b(\d{2})[\/-](\d{2})[\/-](\d{4})\b/,
+                    /\b(today|tomorrow|yesterday)\b/i,
+                ];
+
+                for (const pattern of patterns) {
+                    const m = result.match(pattern);
+                    if (!m) continue;
+
+                    let normalized;
+                    if (pattern === patterns[0]) {
+                        normalized = normalize(m[1], m[2], m[3]);
+                    } else if (pattern === patterns[1]) {
+                        normalized = normalize(m[1], m[2], m[3]);
+                    } else if (pattern === patterns[2]) {
+                        normalized = normalize(
+                            m[3],
+                            MONTHS[m[1].toLowerCase()],
+                            m[2].padStart(2, "0"),
+                        );
+                    } else if (pattern === patterns[3]) {
+                        normalized = normalize(
+                            m[3],
+                            MONTHS[m[2].toLowerCase()],
+                            m[1].padStart(2, "0"),
+                        );
+                    } else if (pattern === patterns[4]) {
+                        normalized = normalize(m[3], m[2], m[1]);
+                    } else if (pattern === patterns[5]) {
+                        const first = parseInt(m[1], 10);
+                        const second = parseInt(m[2], 10);
+                        if (first > 12)
+                            normalized = normalize(m[3], m[2], m[1]);
+                        else if (second > 12)
+                            normalized = normalize(m[3], m[1], m[2]);
+                        else if (monthFirst)
+                            normalized = normalize(m[3], m[1], m[2]);
+                        else normalized = normalize(m[3], m[2], m[1]);
+                    } else if (pattern === patterns[6]) {
+                        const now = new Date();
+                        const word = m[1].toLowerCase();
+                        if (word === "tomorrow")
+                            now.setDate(now.getDate() + 1);
+                        else if (word === "yesterday")
+                            now.setDate(now.getDate() - 1);
+                        const y = now.getFullYear();
+                        const mo = String(now.getMonth() + 1).padStart(2, "0");
+                        const d = String(now.getDate()).padStart(2, "0");
+                        normalized = `${y}-${mo}-${d}`;
+                    }
+
+                    if (normalized === dueDate) {
+                        result =
+                            result.slice(0, m.index) +
+                            result.slice(m.index + m[0].length);
+                        result = result.replace(/\s{2,}/g, " ").trim();
+                        break;
+                    }
+                }
+            }
+        }
+
+        return result;
     }
 
     async render() {
@@ -330,8 +477,9 @@ class TaskAggregatorView extends obsidian.ItemView {
                 textWrap.classList.add("ta-task-text-wrap");
 
                 // Render task text as Markdown
+                const displayText = this.displayText(task.text, task.date);
                 await obsidian.MarkdownRenderer.renderMarkdown(
-                    task.text,
+                    displayText,
                     textWrap,
                     task.file,
                     this,
