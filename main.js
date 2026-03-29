@@ -461,22 +461,31 @@ module.exports = class TaskAggregatorPlugin extends obsidian.Plugin {
             (leaf) => new TaskAggregatorView(leaf, this.app),
         );
 
-        this.addRibbonIcon("checkmark", "Open Task Aggregator", () => {
+        this.addRibbonIcon("checkmark", "Toggle Task Aggregator", () => {
             this.activateView();
         });
     }
 
     async activateView() {
-        let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+        const { workspace } = this.app;
+        const leaves = workspace.getLeavesOfType(VIEW_TYPE);
 
-        if (!leaf) {
-            leaf = this.app.workspace.getRightLeaf(false);
-            await leaf.setViewState({
-                type: VIEW_TYPE,
-                active: true,
-            });
+        if (leaves.length > 0) {
+            const leaf = leaves[0];
+            if (leaf.view?.containerEl?.isShown()) {
+                leaf.detach();
+                return;
+            }
+            workspace.revealLeaf(leaf);
+            return;
         }
 
-        this.app.workspace.revealLeaf(leaf);
+        const leaf = workspace.getRightLeaf(false);
+        if (!leaf) return;
+        await leaf.setViewState({
+            type: VIEW_TYPE,
+            active: true,
+        });
+        workspace.revealLeaf(leaf);
     }
 };
