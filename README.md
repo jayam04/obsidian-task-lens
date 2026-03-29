@@ -25,6 +25,8 @@
 - **🗺️ Filename labels** — In "All files" mode, each task shows its source filename beneath it
 - **⚙️ Ambiguous date setting** — Choose how to interpret ambiguous dates like `01/02/2026` (MM/DD or DD/MM)
 - **🔄 Manual refresh** — One-click refresh button to rescan tasks
+- **🙈 Hide Obsidian Tasks dates** — Optionally strip `📅 YYYY-MM-DD` emoji dates from the rendered task text
+- **🧹 Hide due date from text** — When a task contains multiple dates, optionally hide the one used for due-date grouping while keeping the other dates visible
 
 ---
 
@@ -51,11 +53,45 @@
 
 ## 🚀 Usage
 
-1. Click the ✅ **checkmark icon** in the left ribbon to open the Task Aggregator panel
-2. Tasks appear grouped by date, with urgency icons indicating priority
-3. **Click any task** to navigate directly to its location in the source file
-4. Use the **All files / Current file** toggle button to filter the view
-5. Hit **Refresh** to rescan after making changes
+### Opening the Panel
+
+Click the ✅ **checkmark icon** in the left ribbon to open the Task Aggregator panel in the right sidebar. Click the icon again to **close** the panel (toggle behavior).
+
+### Viewing Tasks
+
+Once the panel is open, all unchecked tasks (`- [ ]`) from your vault are scanned and displayed. Tasks are **grouped by their due date** in ascending chronological order, with undated tasks appearing at the bottom under a "No Date" group.
+
+Each task displays:
+
+- **Urgency icon** — Indicates how soon the task is due:
+  - 🔴 **Overdue** — due date is in the past
+  - 🟡 **Due today** — task is due right now
+  - 🟢 **Due soon** — due within the next 7 days
+  - ⚪ **Later / No date** — due further out or has no date
+- **Task text** — Rendered with full Obsidian markdown support (bold, links, tags, checkboxes, etc.)
+- **Parent chain breadcrumbs** — If the task is nested inside a list, ancestor items are shown above it as an italic breadcrumb trail (e.g. _Project > Milestone > Subtask_)
+- **Filename label** — In "All files" mode, the source filename is shown beneath each task
+
+### Navigating to Tasks
+
+Click any task in the list to **open its source file** at the exact line where the task lives. This works regardless of file scope setting.
+
+### Filtering Tasks
+
+Use the **scope toggle button** in the panel header to switch between:
+
+- **All files** — Aggregates tasks from every markdown file in the vault
+- **Current file** — Shows only tasks from the currently active file
+
+The button label updates to reflect the current mode. Click it to toggle.
+
+### Refreshing
+
+Hit the **Refresh** button in the panel header to rescan all tasks. Use this after editing tasks in your files.
+
+### Opening Settings
+
+Click the **gear icon** in the panel header to open the plugin's settings page directly. From there you can configure date formats, task source, and date display options.
 
 ---
 
@@ -65,6 +101,8 @@
 |---|---|---|---|
 | **Ambiguous date format** | `Month first (MM/DD)` / `Day first (DD/MM)` | `Month first` | How to interpret dates like `01/02/2026` where both parts are ≤ 12 |
 | **Task source** | `All files` / `Current file only` | `All files` | Show tasks from all markdown files or only the currently open file |
+| **Hide Obsidian Tasks scheduled date** | Toggle (on/off) | Off | Strip `📅 YYYY-MM-DD` emoji dates from the rendered task text in the list |
+| **Hide due date from text** | Toggle (on/off) | Off | When a task contains multiple dates, hide the specific date that was used for due-date grouping while keeping the other dates visible |
 
 ---
 
