@@ -63,6 +63,8 @@ Click the ✅ **checkmark icon** in the left ribbon to open the Task Lens panel 
 
 Once the panel is open, all unchecked tasks (`- [ ]`) from your vault are scanned and displayed. Tasks are **grouped by their due date** in ascending chronological order, with undated tasks appearing at the bottom under a "No Date" group.
 
+![Task Lens — Default view with colored urgency icons](assets/preview-default.png)
+
 Each task displays:
 
 - **Urgency icon** — Indicates how soon the task is due:
@@ -108,6 +110,8 @@ Click the **gear icon** in the panel header to open the plugin's settings page d
 | **Urgency display** | `Icons (🔴🟡🟢)` / `Dots with colored text (•)` | `Icons` | Show colored emoji icons, or use bullet dots with the task text itself colored by urgency |
 | **Auto-refresh** | Toggle (on/off) | Off | Automatically re-render the task list when files change or when switching the active file |
 
+![Task Lens — Minimal view with colored task text](assets/preview-minimal.png)
+
 ---
 
 ## 🗓️ Supported Date Formats
@@ -141,6 +145,9 @@ task-aggregator/
 ├── dateParser.js            # Standalone date extraction module
 ├── manifest.json            # Obsidian plugin manifest
 ├── styles.css               # Panel styling
+├── assets/
+│   ├── preview-default.png  # Screenshot — default icons view
+│   └── preview-minimal.png  # Screenshot — minimal dots view
 ├── test/
 │   └── dateParser.test.js   # Unit tests for date parsing
 ├── .prettierrc              # Code formatting config
