@@ -122,6 +122,20 @@ function getUrgencyIcon(dateStr) {
     return "⚪"; // due later
 }
 
+function getUrgencyColor(dateStr) {
+    if (!dateStr || dateStr === "No Date") return null;
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const due = new Date(dateStr + "T00:00:00");
+    const diffDays = Math.floor((due - today) / 86400000);
+
+    if (diffDays < 0) return "var(--text-error)"; // red — overdue
+    if (diffDays === 0) return "var(--text-warning)"; // yellow — today
+    if (diffDays <= 7) return "var(--color-green)"; // green — soon
+    return null; // no color — later
+}
+
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 const DEFAULT_SETTINGS = {
@@ -129,6 +143,7 @@ const DEFAULT_SETTINGS = {
     fileScope: "all-files", // "all-files" | "current-file"
     hideObsidianTaskDates: false, // Strip 📅 YYYY-MM-DD from rendered task text
     hideOtherDates: false, // Hide the due-date date if text has multiple dates
+    urgencyDisplay: "icons", // "icons" | "dots"
 };
 
 class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
@@ -199,6 +214,22 @@ class TaskAggregatorSettingTab extends obsidian.PluginSettingTab {
                     .setValue(this.plugin.settings.hideOtherDates)
                     .onChange(async (value) => {
                         this.plugin.settings.hideOtherDates = value;
+                        await this.plugin.saveData(this.plugin.settings);
+                    }),
+            );
+
+        new obsidian.Setting(containerEl)
+            .setName("Urgency display")
+            .setDesc(
+                "Show colored emoji icons, or use bullet dots with colored task text.",
+            )
+            .addDropdown((dropdown) =>
+                dropdown
+                    .addOption("icons", "Icons (🔴🟡🟢)")
+                    .addOption("dots", "Dots with colored text (•)")
+                    .setValue(this.plugin.settings.urgencyDisplay)
+                    .onChange(async (value) => {
+                        this.plugin.settings.urgencyDisplay = value;
                         await this.plugin.saveData(this.plugin.settings);
                     }),
             );
@@ -459,8 +490,8 @@ class TaskAggregatorView extends obsidian.ItemView {
                     await leaf.openFile(task.file, { eState: { line: task.line } });
                 };
 
-                // Urgency icon
-                const icon = getUrgencyIcon(task.date);
+                // Urgency indicator
+                const displayMode = this.getSettings().urgencyDisplay ?? "icons";
 
                 // Row 2: icon + task text in 2 columns
                 const mainLine = item.createEl("div");
@@ -468,13 +499,21 @@ class TaskAggregatorView extends obsidian.ItemView {
                 mainLine.style.alignItems = "flex-start";
                 mainLine.style.gap = "6px";
 
-                const iconEl = mainLine.createEl("span", { text: icon });
+                const iconEl = mainLine.createEl("span");
                 iconEl.style.flexShrink = "0";
                 iconEl.style.lineHeight = "1.4";
 
                 const textWrap = mainLine.createEl("span");
                 textWrap.style.flex = "1";
                 textWrap.classList.add("ta-task-text-wrap");
+
+                if (displayMode === "dots") {
+                    iconEl.setText("•");
+                    const color = getUrgencyColor(task.date);
+                    if (color) textWrap.style.color = color;
+                } else {
+                    iconEl.setText(getUrgencyIcon(task.date));
+                }
 
                 // Render task text as Markdown
                 const displayText = this.displayText(task.text, task.date);
