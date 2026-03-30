@@ -442,19 +442,23 @@ class TaskAggregatorView extends obsidian.ItemView {
     async render() {
         const container = this.contentEl;
         const scrollTop = container.scrollTop;
-        container.empty();
 
         const fileScope = this.getFileScope();
         const showFilename = fileScope === "all-files";
 
-        // Header
-        const header = container.createEl("div");
+        // Build header on a detached element (not yet in DOM)
+        const header = createEl("div");
         header.style.display = "flex";
         header.style.justifyContent = "space-between";
         header.style.alignItems = "center";
         header.style.marginBottom = "10px";
 
-        header.createEl("h2", { text: "Tasks" });
+        const titleEl = header.createEl("h2");
+        titleEl.style.display = "flex";
+        titleEl.style.alignItems = "center";
+        titleEl.style.gap = "6px";
+        obsidian.setIcon(titleEl.createEl("span"), "search");
+        titleEl.createSpan({ text: "Task Lens" });
 
         const controls = header.createEl("div");
         controls.style.display = "flex";
@@ -498,7 +502,11 @@ class TaskAggregatorView extends obsidian.ItemView {
         const tasks = await this.getAllTasks();
 
         if (tasks.length === 0) {
-            container.createEl("p", { text: "No tasks found" });
+            // Build all content before touching live DOM
+            const emptyEl = createEl("p", { text: "No tasks found" });
+            container.empty();
+            container.appendChild(header);
+            container.appendChild(emptyEl);
             return;
         }
 
@@ -510,8 +518,10 @@ class TaskAggregatorView extends obsidian.ItemView {
             return new Date(a) - new Date(b);
         });
 
+        // Build all sections on detached elements
+        const sections = [];
         for (const date of sortedDates) {
-            const section = container.createEl("div");
+            const section = createEl("div");
             section.style.marginBottom = "16px";
 
             const title = section.createEl("h3", { text: date });
@@ -588,9 +598,17 @@ class TaskAggregatorView extends obsidian.ItemView {
                     meta.setText(task.file.basename);
                 }
             }
+            sections.push(section);
         }
 
-        // Restore scroll position after DOM is built
+        // Swap in new DOM atomically — old content stays visible until now
+        container.empty();
+        container.appendChild(header);
+        for (const section of sections) {
+            container.appendChild(section);
+        }
+
+        // Restore scroll position after DOM swap
         requestAnimationFrame(() => {
             container.scrollTop = scrollTop;
         });
