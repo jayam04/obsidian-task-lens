@@ -27,6 +27,7 @@
 - **🔄 Manual refresh** — One-click refresh button to rescan tasks
 - **🙈 Hide Obsidian Tasks dates** — Optionally strip `📅 YYYY-MM-DD` emoji dates from the rendered task text
 - **🧹 Hide due date from text** — When a task contains multiple dates, optionally hide the one used for due-date grouping while keeping the other dates visible
+- **⏱️ Time Tracking** — Track time directly inside tasks with one-click Start/Stop/Finish buttons. Sessions are saved inline without cluttering your vault, and finishing summarizes total time spent (e.g. `— on Mar 30, 2026 took 1 hour and 15 minutes`).
 - **🎨 Customizable urgency display** — Choose between colored emoji icons (🔴🟡🟢⚪) or clean bullet dots (•) with the task text itself colored by urgency
 - **🔁 Auto-refresh** — Automatically re-render the task list when files change (create, modify, delete) or when switching active file
 

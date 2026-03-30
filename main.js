@@ -136,6 +136,102 @@ function getUrgencyColor(dateStr) {
     return null; // no color — later
 }
 
+// ── Time Tracking ────────────────────────────────────────────────────────────
+
+const TIME_LOGS_MARKER = "— time-logs:";
+
+function parseTimeSessions(text) {
+    const sessions = [];
+    let runningIdx = -1;
+
+    const markerIdx = text.indexOf(TIME_LOGS_MARKER);
+    if (markerIdx === -1) return { sessions, isRunning: false, runningIdx };
+
+    const logPart = text.slice(markerIdx + TIME_LOGS_MARKER.length);
+    const re = /▶️\s*(\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2})(?:\s*⏹️\s*(\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}))?/g;
+    let match;
+    while ((match = re.exec(logPart)) !== null) {
+        sessions.push({ startStr: match[1], endStr: match[2] || null });
+    }
+
+    if (sessions.length > 0 && sessions[sessions.length - 1].endStr === null) {
+        runningIdx = sessions.length - 1;
+    }
+
+    return { sessions, isRunning: runningIdx >= 0, runningIdx };
+}
+
+function parseDateTimeToMs(dtStr) {
+    const parts = dtStr.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})$/);
+    if (!parts) return NaN;
+    return new Date(
+        +parts[1],
+        +parts[2] - 1,
+        +parts[3],
+        +parts[4],
+        +parts[5],
+    ).getTime();
+}
+
+function computeDurationMs(startStr, endStr) {
+    return parseDateTimeToMs(endStr) - parseDateTimeToMs(startStr);
+}
+
+function formatDuration(ms) {
+    if (!ms || ms < 0) ms = 0;
+    const totalSec = Math.floor(ms / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    const parts = [];
+    if (h > 0) parts.push(h + "h");
+    if (m > 0) parts.push(m + "m");
+    if (s > 0 || parts.length === 0) parts.push(s + "s");
+    return parts.join(" ");
+}
+
+const MONTH_ABBREVS = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+function formatTimeDisplay(dtStr) {
+    const dateMatch = dtStr.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})$/);
+    if (!dateMatch) return dtStr;
+
+    const now = new Date();
+    const y = +dateMatch[1];
+    const mo = +dateMatch[2];
+    const d = +dateMatch[3];
+    const hh = dateMatch[4];
+    const mm = dateMatch[5];
+
+    if (
+        y === now.getFullYear() &&
+        mo === now.getMonth() + 1 &&
+        d === now.getDate()
+    ) {
+        return `${hh}:${mm}`;
+    }
+    return `${MONTH_ABBREVS[mo - 1]} ${d}, ${hh}:${mm}`;
+}
+
+function formatNow() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const mo = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    return `${y}-${mo}-${d} ${hh}:${mm}`;
+}
+
+function stripTimeLogs(text) {
+    const idx = text.indexOf(TIME_LOGS_MARKER);
+    if (idx === -1) return text;
+    return text.slice(0, idx).trim();
+}
+
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 const DEFAULT_SETTINGS = {
@@ -299,6 +395,10 @@ class TaskAggregatorView extends obsidian.ItemView {
         });
     }
 
+    async onClose() {
+        this.stopTimerInterval();
+    }
+
     getSettings() {
         const plugin = this.app.plugins.getPlugin("task-lens");
         return plugin?.settings ?? DEFAULT_SETTINGS;
@@ -349,7 +449,7 @@ class TaskAggregatorView extends obsidian.ItemView {
 
     displayText(text, dueDate) {
         const settings = this.getSettings();
-        let result = text;
+        let result = stripTimeLogs(text);
 
         // Strip Obsidian Tasks scheduled dates (📅 YYYY-MM-DD)
         if (settings.hideObsidianTaskDates) {
@@ -531,10 +631,8 @@ class TaskAggregatorView extends obsidian.ItemView {
 
             for (const task of grouped[date]) {
                 const item = section.createEl("div");
-                item.style.padding = "6px 8px";
+                item.classList.add("ta-task");
                 item.style.marginTop = "4px";
-                item.style.borderRadius = "6px";
-                item.style.background = "var(--background-secondary)";
                 item.style.display = "flex";
                 item.style.flexDirection = "column";
                 item.style.gap = "2px";
@@ -543,6 +641,8 @@ class TaskAggregatorView extends obsidian.ItemView {
                     const leaf = this.app.workspace.getLeaf();
                     await leaf.openFile(task.file, { eState: { line: task.line } });
                 };
+
+                const parsed = parseTimeSessions(task.text);
 
                 // Urgency indicator
                 const displayMode = this.getSettings().urgencyDisplay ?? "icons";
@@ -578,6 +678,47 @@ class TaskAggregatorView extends obsidian.ItemView {
                     this,
                 );
 
+                // Add buttons to mainLine
+                const btnContainer = mainLine.createEl("div");
+                btnContainer.style.display = "flex";
+                btnContainer.style.gap = "4px";
+                btnContainer.style.alignItems = "center";
+                btnContainer.style.marginLeft = "auto";
+
+                // Start / Stop button
+                if (parsed.isRunning) {
+                    const stopBtn = btnContainer.createEl("button");
+                    stopBtn.classList.add("ta-time-btn", "ta-time-stop-btn");
+                    stopBtn.setText("⏹");
+                    stopBtn.title = "Stop tracking";
+                    stopBtn.onclick = async (e) => {
+                        e.stopPropagation();
+                        await this.stopTracking(task);
+                    };
+                    item.classList.add("ta-task-running");
+                } else {
+                    const startBtn = btnContainer.createEl("button");
+                    startBtn.classList.add("ta-time-btn", "ta-time-start-btn");
+                    startBtn.setText("▶ Start");
+                    startBtn.title = "Start tracking";
+                    startBtn.onclick = async (e) => {
+                        e.stopPropagation();
+                        await this.startTracking(task);
+                    };
+                }
+
+                // Finish button
+                if (parsed.sessions.length > 0) {
+                    const finishBtn = btnContainer.createEl("button");
+                    finishBtn.classList.add("ta-time-btn");
+                    finishBtn.setText("Finish");
+                    finishBtn.title = "Finish tracking and summarize logs";
+                    finishBtn.onclick = async (e) => {
+                        e.stopPropagation();
+                        await this.finishTracking(task);
+                    };
+                }
+
                 // Row 1: parent chain (shown above if present)
                 if (task.parentChain && task.parentChain.length > 0) {
                     const chainLine = item.createEl("div");
@@ -597,6 +738,9 @@ class TaskAggregatorView extends obsidian.ItemView {
                     meta.style.paddingLeft = "24px";
                     meta.setText(task.file.basename);
                 }
+
+                // Row 4: time tracking
+                this.renderTimeRow(item, task, parsed);
             }
             sections.push(section);
         }
@@ -656,7 +800,8 @@ class TaskAggregatorView extends obsidian.ItemView {
                 let stackText;
                 if (isTask) {
                     const text = line.replace(/^\s*[-*] \[ \] /, "").trim();
-                    const date = extractDate(text, { monthFirst });
+                    const cleanText = stripTimeLogs(text);
+                    const date = extractDate(cleanText, { monthFirst });
                     stackText = text;
 
                     tasks.push({
@@ -695,6 +840,189 @@ class TaskAggregatorView extends obsidian.ItemView {
         }
 
         return grouped;
+    }
+
+    // ── Time Tracking ─────────────────────────────────────────────────────
+
+    async startTracking(task) {
+        // Auto-stop any currently running task
+        const allTasks = await this.getAllTasks();
+        for (const t of allTasks) {
+            const parsed = parseTimeSessions(t.text);
+            if (parsed.isRunning) {
+                // If the running task IS this task, just stop — don't start a new session
+                if (
+                    t.file.path === task.file.path &&
+                    t.line === task.line
+                ) {
+                    await this.stopTracking(t);
+                    return;
+                }
+                // Different task running — stop it, then start this one
+                await this.stopTracking(t);
+                break;
+            }
+        }
+
+        const ts = formatNow();
+        await this.app.vault.process(task.file, (content) => {
+            const lines = content.split("\n");
+            const hasMarker = lines[task.line].indexOf(TIME_LOGS_MARKER) !== -1;
+            if (hasMarker) {
+                lines[task.line] = lines[task.line] + " ▶️ " + ts;
+            } else {
+                lines[task.line] =
+                    lines[task.line] + " " + TIME_LOGS_MARKER + " ▶️ " + ts;
+            }
+            return lines.join("\n");
+        });
+    }
+
+    async stopTracking(task) {
+        const ts = formatNow();
+        await this.app.vault.process(task.file, (content) => {
+            const lines = content.split("\n");
+            lines[task.line] = lines[task.line] + " ⏹️ " + ts;
+            return lines.join("\n");
+        });
+    }
+
+    async finishTracking(task) {
+        const parsed = parseTimeSessions(task.text);
+        if (!parsed || parsed.sessions.length === 0) return;
+
+        let totalMs = 0;
+        let firstStartStr = null;
+        for (let i = 0; i < parsed.sessions.length; i++) {
+            const s = parsed.sessions[i];
+            if (!firstStartStr) firstStartStr = s.startStr;
+            let endStr = s.endStr;
+            if (!endStr && i === parsed.runningIdx) {
+                endStr = formatNow();
+            }
+            totalMs += computeDurationMs(s.startStr, endStr);
+        }
+
+        const totalSec = Math.floor(totalMs / 1000);
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.max(1, Math.round((totalSec % 3600) / 60));
+
+        const hStr = h === 1 ? "hour" : "hours";
+        const mStr = m === 1 ? "minute" : "minutes";
+
+        let timeStr = "";
+        if (h > 0) {
+            timeStr = `${h} ${hStr} and ${m} ${mStr}.`;
+        } else {
+            timeStr = `${m} ${mStr}.`;
+        }
+
+        const dateMatch = firstStartStr.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})$/);
+        let dateStr = "";
+        if (dateMatch) {
+            const y = dateMatch[1];
+            const mo = +dateMatch[2];
+            const d = +dateMatch[3];
+            dateStr = `${MONTH_ABBREVS[mo - 1]} ${d}, ${y}`;
+        }
+
+        const replaceStr = `— on ${dateStr} took ${timeStr}`;
+
+        await this.app.vault.process(task.file, (content) => {
+            const lines = content.split("\n");
+            let line = lines[task.line];
+            const markerIdx = line.indexOf(TIME_LOGS_MARKER);
+            if (markerIdx !== -1) {
+                line = line.slice(0, markerIdx).trimEnd() + " " + replaceStr;
+            }
+            lines[task.line] = line;
+            return lines.join("\n");
+        });
+    }
+
+    renderTimeRow(item, task, parsed) {
+        if (!parsed) parsed = parseTimeSessions(task.text);
+        if (parsed.sessions.length === 0) return;
+
+        const row = item.createEl("div");
+        row.classList.add("ta-time-row");
+
+        let totalMs = 0;
+        let elapsedEl = null;
+
+        for (let i = 0; i < parsed.sessions.length; i++) {
+            const s = parsed.sessions[i];
+            const isRunning = i === parsed.runningIdx;
+
+            const pair = row.createEl("span");
+            pair.classList.add("ta-time-pair");
+
+            pair.setText("▶" + formatTimeDisplay(s.startStr));
+
+            if (s.endStr) {
+                pair.setText(
+                    pair.textContent + " ⏹" + formatTimeDisplay(s.endStr),
+                );
+                totalMs += computeDurationMs(s.startStr, s.endStr);
+            } else {
+                // Currently running — show elapsed
+                const elapsed = Date.now() - parseDateTimeToMs(s.startStr);
+                totalMs += elapsed;
+                elapsedEl = pair.createEl("span");
+                elapsedEl.classList.add("ta-time-elapsed");
+                elapsedEl.dataset.startStr = s.startStr;
+                elapsedEl.setText(" ⏱ " + formatDuration(elapsed));
+            }
+
+            // Add spacing between pairs
+            if (i < parsed.sessions.length - 1) {
+                row.createSpan({ text: "  " });
+            }
+        }
+
+        // Total
+        const totalSpan = row.createEl("span");
+        totalSpan.classList.add("ta-time-total");
+        totalSpan.setText(" Total: " + formatDuration(totalMs));
+        if (parsed.isRunning) {
+            totalSpan.dataset.type = "running-total";
+            totalSpan.dataset.baseMs = String(totalMs);
+        }
+
+        // Start live timer interval if running
+        if (parsed.isRunning) {
+            this.startTimerInterval();
+        }
+    }
+
+    startTimerInterval() {
+        if (this._timerInterval) return;
+        this._timerInterval = setInterval(() => {
+            const elapsedEls = this.contentEl.querySelectorAll(
+                ".ta-time-elapsed",
+            );
+            elapsedEls.forEach((el) => {
+                const startStr = el.dataset.startStr;
+                if (!startStr) return;
+                const elapsed = Date.now() - parseDateTimeToMs(startStr);
+                el.setText(" ⏱ " + formatDuration(elapsed));
+            });
+            const totalEls = this.contentEl.querySelectorAll(
+                '[data-type="running-total"]',
+            );
+            totalEls.forEach((el) => {
+                const baseMs = parseInt(el.dataset.baseMs || "0", 10);
+                el.setText(" Total: " + formatDuration(baseMs + 1000));
+                el.dataset.baseMs = String(baseMs + 1000);
+            });
+        }, 1000);
+    }
+
+    stopTimerInterval() {
+        if (this._timerInterval) {
+            clearInterval(this._timerInterval);
+            this._timerInterval = null;
+        }
     }
 }
 

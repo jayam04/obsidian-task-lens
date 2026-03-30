@@ -57,3 +57,55 @@
     opacity: 0.7;
     font-style: italic;
 }
+
+/* ── Time Tracking ─────────────────────────────────────────── */
+
+.ta-time-row {
+    font-size: 11px;
+    opacity: 0.75;
+    padding-left: 24px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.ta-time-pair {
+    white-space: nowrap;
+}
+
+.ta-time-btn {
+    cursor: pointer;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: none;
+    background: var(--background-modifier-hover);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.ta-time-btn:hover {
+    opacity: 0.85;
+}
+
+.ta-time-elapsed {
+    color: var(--text-accent);
+    font-weight: 500;
+}
+
+.ta-time-total {
+    font-weight: 500;
+    opacity: 0.9;
+}
+
+.ta-time-start-btn {
+    display: none;
+}
+
+.ta-task:hover .ta-time-start-btn {
+    display: inline;
+}
+
+.ta-task-running {
+    border-left: 2px solid var(--text-accent);
+}
